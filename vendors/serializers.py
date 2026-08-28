@@ -19,12 +19,23 @@ class VendorListSerializer(serializers.ModelSerializer):
 
 
 class VendorDetailSerializer(VendorListSerializer):
-    owner = UserSerializer(source="user", read_only=True)
+    """Public shop page. Deliberately excludes commission_rate, total_sales and
+    the owner account — those are the shop's private terms, not storefront data."""
 
     class Meta(VendorListSerializer.Meta):
         fields = VendorListSerializer.Meta.fields + [
-            "description", "contact_email", "contact_phone",
-            "commission_rate", "total_sales", "owner", "created_at",
+            "description", "contact_email", "contact_phone", "created_at",
+        ]
+
+
+class VendorOwnerSerializer(VendorDetailSerializer):
+    """What a vendor sees about their own shop, and what the apply flow returns."""
+
+    owner = UserSerializer(source="user", read_only=True)
+
+    class Meta(VendorDetailSerializer.Meta):
+        fields = VendorDetailSerializer.Meta.fields + [
+            "commission_rate", "total_sales", "rejection_reason", "owner",
         ]
 
 

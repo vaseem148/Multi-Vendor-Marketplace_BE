@@ -72,7 +72,9 @@ class ProductWriteSerializer(serializers.ModelSerializer):
             "category", "price", "compare_at_price", "stock",
             "image", "image_url", "status", "is_active", "is_featured",
         ]
-        read_only_fields = ["id"]
+        # is_featured drives the homepage carousel — only an admin may set it,
+        # via AdminProductViewSet.toggle_featured.
+        read_only_fields = ["id", "is_featured"]
 
     def validate(self, attrs):
         price = attrs.get("price", getattr(self.instance, "price", None))
@@ -91,3 +93,10 @@ class WishlistSerializer(serializers.ModelSerializer):
         model = Wishlist
         fields = ["id", "product", "product_detail", "created_at"]
         read_only_fields = ["id", "created_at"]
+
+
+class AdminProductWriteSerializer(ProductWriteSerializer):
+    """Admin product editing — may also set the featured flag."""
+
+    class Meta(ProductWriteSerializer.Meta):
+        read_only_fields = ["id"]

@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from accounts.models import Address, User
@@ -369,6 +370,7 @@ class Command(BaseCommand):
         ]
         now = timezone.now()
         made = 0
+        earnings = {}
 
         for _ in range(24):
             user = random.choice(customers)
@@ -428,8 +430,16 @@ class Command(BaseCommand):
                 line.compute_split()
                 line.save()
                 if status != Order.Status.CANCELLED:
-                    product.vendor.total_sales += line.vendor_earning
-                    product.vendor.save(update_fields=["total_sales"])
+                    # Totalled per vendor and applied once at the end — saving a
+                    # per-line Vendor copy here would lose every earlier increment.
+                    earnings[product.vendor_id] = (
+                        earnings.get(product.vendor_id, Decimal("0.00")) + line.vendor_earning
+                    )
             made += 1
+
+        for vendor_id, amount in earnings.items():
+            Vendor.objects.filter(pk=vendor_id).update(
+                total_sales=F("total_sales") + amount
+            )
 
         self.stdout.write("Orders ready (%d)." % made)

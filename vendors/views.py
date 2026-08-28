@@ -18,6 +18,7 @@ from .serializers import (
     VendorApplySerializer,
     VendorDetailSerializer,
     VendorListSerializer,
+    VendorOwnerSerializer,
     VendorUpdateSerializer,
 )
 
@@ -49,7 +50,7 @@ class VendorApplyView(APIView):
         vendor = serializer.save(user=request.user, contact_email=request.user.email)
         request.user.role = User.Role.VENDOR
         request.user.save(update_fields=["role"])
-        return Response(VendorDetailSerializer(vendor).data, status=status.HTTP_201_CREATED)
+        return Response(VendorOwnerSerializer(vendor).data, status=status.HTTP_201_CREATED)
 
 
 class MyShopView(RetrieveUpdateAPIView):
@@ -66,7 +67,18 @@ class MyShopView(RetrieveUpdateAPIView):
     def get_serializer_class(self):
         if self.request.method in ("PUT", "PATCH"):
             return VendorUpdateSerializer
-        return VendorDetailSerializer
+        return VendorOwnerSerializer
+
+    def update(self, request, *args, **kwargs):
+        """Respond with the full shop, not the 11 writable fields.
+
+        The dashboard does setState(response), so returning the write
+        serializer blanked status, slug, commission and lifetime sales.
+        """
+        super().update(request, *args, **kwargs)
+        return Response(
+            VendorOwnerSerializer(self.get_object(), context=self.get_serializer_context()).data
+        )
 
 
 class VendorStatsView(APIView):
@@ -175,7 +187,10 @@ class AdminStatsView(APIView):
             Vendor.objects.values_list("status").annotate(n=Count("id"))
         )
         recent = (
-            OrderItem.objects.values("vendor__shop_name")
+            # Same exclusion as gmv and platform_revenue above, so the admin and
+            # vendor dashboards report the same number for the same shop.
+            OrderItem.objects.exclude(status=Order.Status.CANCELLED)
+            .values("vendor__shop_name")
             .annotate(revenue=Sum("vendor_earning"), units=Sum("quantity"))
             .order_by("-revenue")[:5]
         )

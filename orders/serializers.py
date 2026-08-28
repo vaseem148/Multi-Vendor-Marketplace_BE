@@ -2,9 +2,12 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from rest_framework import serializers
 
+from catalog.models import Product
 from catalog.serializers import ProductListSerializer
+from vendors.models import Vendor
 
 from .models import Cart, CartItem, Order, OrderItem
 
@@ -21,6 +24,10 @@ class CartItemSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         product = attrs.get("product") or getattr(self.instance, "product", None)
         quantity = attrs.get("quantity", getattr(self.instance, "quantity", 1))
+        if product and product.vendor.status != Vendor.Status.APPROVED:
+            raise serializers.ValidationError(
+                {"product": "This shop is not currently selling."}
+            )
         if product and quantity > product.stock:
             raise serializers.ValidationError(
                 {"quantity": "Only %d left in stock." % product.stock}
@@ -159,10 +166,15 @@ class CheckoutSerializer(serializers.Serializer):
                 )
 
         # Stock check before we touch anything.
-        for item in cart.items.select_related("product"):
+        for item in cart.items.select_related("product", "product__vendor"):
             if not item.product.is_active or item.product.status != "PUBLISHED":
                 raise serializers.ValidationError(
                     {"cart": "%s is no longer available." % item.product.title}
+                )
+            if item.product.vendor.status != Vendor.Status.APPROVED:
+                raise serializers.ValidationError(
+                    {"cart": "%s is from a shop that is no longer active."
+                             % item.product.title}
                 )
             if item.quantity > item.product.stock:
                 raise serializers.ValidationError(
@@ -204,6 +216,11 @@ class CheckoutSerializer(serializers.Serializer):
             ship_country=validated_data.get("ship_country", "India"),
         )
 
+        # Two lines from the same shop each carry their own Vendor instance, so
+        # incrementing and saving per line would let the second write clobber the
+        # first. Total the earnings per vendor and apply one F() update each.
+        earnings = {}
+
         for item in items:
             product, vendor = item.product, item.product.vendor
             line = OrderItem(
@@ -220,12 +237,16 @@ class CheckoutSerializer(serializers.Serializer):
             line.compute_split()
             line.save()
 
-            product.stock -= item.quantity
-            product.sold_count += item.quantity
-            product.save(update_fields=["stock", "sold_count"])
+            Product.objects.filter(pk=product.pk).update(
+                stock=F("stock") - item.quantity,
+                sold_count=F("sold_count") + item.quantity,
+            )
+            earnings[vendor.pk] = earnings.get(vendor.pk, Decimal("0.00")) + line.vendor_earning
 
-            vendor.total_sales += line.vendor_earning
-            vendor.save(update_fields=["total_sales"])
+        for vendor_id, amount in earnings.items():
+            Vendor.objects.filter(pk=vendor_id).update(
+                total_sales=F("total_sales") + amount
+            )
 
         cart.items.all().delete()
         return order

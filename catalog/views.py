@@ -1,4 +1,5 @@
 from django.db.models import Count, F, Q
+from django.shortcuts import get_object_or_404
 from django_filters import rest_framework as filters
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -10,6 +11,7 @@ from vendors.models import Vendor
 
 from .models import Category, Product, ProductImage, Wishlist
 from .serializers import (
+    AdminProductWriteSerializer,
     CategorySerializer,
     ProductDetailSerializer,
     ProductListSerializer,
@@ -186,10 +188,10 @@ class WishlistViewSet(viewsets.ModelViewSet):
         )
 
     def create(self, request, *args, **kwargs):
-        product_id = request.data.get("product")
-        entry, created = Wishlist.objects.get_or_create(
-            user=request.user, product_id=product_id
-        )
+        # Resolve the product first — passing an unknown id straight to the ORM
+        # turned a bad request into an IntegrityError 500.
+        product = get_object_or_404(Product, pk=request.data.get("product"))
+        entry, created = Wishlist.objects.get_or_create(user=request.user, product=product)
         return Response(
             self.get_serializer(entry).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
@@ -197,12 +199,12 @@ class WishlistViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="toggle")
     def toggle(self, request):
-        product_id = request.data.get("product")
-        entry = Wishlist.objects.filter(user=request.user, product_id=product_id).first()
+        product = get_object_or_404(Product, pk=request.data.get("product"))
+        entry = Wishlist.objects.filter(user=request.user, product=product).first()
         if entry:
             entry.delete()
             return Response({"wishlisted": False})
-        Wishlist.objects.create(user=request.user, product_id=product_id)
+        Wishlist.objects.create(user=request.user, product=product)
         return Response({"wishlisted": True}, status=status.HTTP_201_CREATED)
 
 
@@ -231,7 +233,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
     def get_serializer_class(self):
         if self.action in ("list", "retrieve"):
             return ProductDetailSerializer
-        return ProductWriteSerializer
+        return AdminProductWriteSerializer
 
     @action(detail=True, methods=["post"])
     def toggle_featured(self, request, pk=None):

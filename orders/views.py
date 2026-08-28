@@ -10,6 +10,7 @@ from core.money import money
 from core.permissions import IsAdmin, IsVendor
 
 from .models import Cart, CartItem, Order, OrderItem
+from .services import cancel_order, cancel_order_line
 from .serializers import (
     CartItemSerializer,
     CartSerializer,
@@ -116,15 +117,8 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
         if order.status in (Order.Status.SHIPPED, Order.Status.DELIVERED, Order.Status.CANCELLED):
             raise ValidationError({"detail": "This order can no longer be cancelled."})
 
-        # Put the stock back before closing the order out.
-        for line in order.items.select_related("product"):
-            if line.product:
-                line.product.stock += line.quantity
-                line.product.sold_count = max(0, line.product.sold_count - line.quantity)
-                line.product.save(update_fields=["stock", "sold_count"])
-        order.items.update(status=Order.Status.CANCELLED)
-        order.status = Order.Status.CANCELLED
-        order.save(update_fields=["status"])
+        cancel_order(order)
+        order.refresh_from_db()
         return Response(OrderSerializer(order).data)
 
 
@@ -149,9 +143,18 @@ class VendorOrderViewSet(viewsets.ReadOnlyModelViewSet):
         new_status = request.data.get("status")
         if new_status not in Order.Status.values:
             raise ValidationError({"status": "Unknown status."})
-        line.status = new_status
-        line.save(update_fields=["status"])
+        if line.status == Order.Status.CANCELLED:
+            raise ValidationError({"status": "A cancelled line cannot be re-opened."})
+
+        if new_status == Order.Status.CANCELLED:
+            # Goes through the service so stock and earnings are unwound too.
+            cancel_order_line(line)
+        else:
+            line.status = new_status
+            line.save(update_fields=["status"])
+
         self._sync_parent_order(line.order)
+        line.refresh_from_db()
         return Response(self.get_serializer(line).data)
 
     @staticmethod
@@ -230,7 +233,15 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
         new_status = request.data.get("status")
         if new_status not in Order.Status.values:
             raise ValidationError({"status": "Unknown status."})
-        order.status = new_status
-        order.items.update(status=new_status)
-        order.save(update_fields=["status"])
+        if order.status == Order.Status.CANCELLED:
+            raise ValidationError({"status": "A cancelled order cannot be re-opened."})
+
+        if new_status == Order.Status.CANCELLED:
+            cancel_order(order)
+        else:
+            order.status = new_status
+            order.items.update(status=new_status)
+            order.save(update_fields=["status"])
+
+        order.refresh_from_db()
         return Response(OrderSerializer(order).data)
