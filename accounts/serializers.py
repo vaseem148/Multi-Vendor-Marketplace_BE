@@ -114,7 +114,9 @@ class AdminUserSerializer(serializers.ModelSerializer):
         ]
 
     def get_total_spent(self, obj):
-        return str(getattr(obj, "total_spent", 0) or 0)
+        from core.money import money
+
+        return money(getattr(obj, "total_spent", 0))
 
     def get_shop_name(self, obj):
         v = getattr(obj, "vendor", None)

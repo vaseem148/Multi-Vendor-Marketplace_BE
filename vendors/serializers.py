@@ -59,7 +59,7 @@ class VendorAdminSerializer(serializers.ModelSerializer):
     """Admin-side view — exposes the moderation and commission levers."""
 
     owner_email = serializers.EmailField(source="user.email", read_only=True)
-    product_count = serializers.IntegerField(read_only=True)
+    product_count = serializers.IntegerField(source="live_product_count", read_only=True)
 
     class Meta:
         model = Vendor

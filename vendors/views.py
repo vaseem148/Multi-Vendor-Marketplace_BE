@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import User
+from core.money import money
 from core.permissions import IsAdmin, IsVendor
 
 from .models import Vendor
@@ -100,13 +101,12 @@ class VendorStatsView(APIView):
                 "units_sold": lines.exclude(status=Order.Status.CANCELLED).aggregate(
                     n=Sum("quantity")
                 )["n"] or 0,
-                "earnings_total": str(revenue["net"] or 0),
-                "commission_paid": str(revenue["fees"] or 0),
-                "earnings_this_month": str(
+                "earnings_total": money(revenue["net"]),
+                "commission_paid": money(revenue["fees"]),
+                "earnings_this_month": money(
                     lines.filter(order__created_at__gte=month_start)
                     .exclude(status=Order.Status.CANCELLED)
                     .aggregate(n=Sum("vendor_earning"))["n"]
-                    or 0
                 ),
                 "rating_avg": str(vendor.rating_avg),
                 "commission_rate": str(vendor.commission_rate),
@@ -125,8 +125,10 @@ class AdminVendorViewSet(viewsets.ModelViewSet):
     ordering_fields = ["created_at", "total_sales", "shop_name"]
 
     def get_queryset(self):
+        # Annotated under a distinct name: Vendor.product_count is a read-only
+        # property, and Django assigns annotations onto the instance.
         return Vendor.objects.select_related("user").annotate(
-            product_count=Count("products", filter=Q(products__is_active=True))
+            live_product_count=Count("products", filter=Q(products__is_active=True))
         )
 
     @action(detail=True, methods=["post"])
@@ -180,8 +182,8 @@ class AdminStatsView(APIView):
 
         return Response(
             {
-                "gmv": str(gmv),
-                "platform_revenue": str(commission),
+                "gmv": money(gmv),
+                "platform_revenue": money(commission),
                 "orders_total": Order.objects.count(),
                 "customers_total": User.objects.filter(role=User.Role.CUSTOMER).count(),
                 "products_total": Product.objects.count(),
@@ -196,7 +198,7 @@ class AdminStatsView(APIView):
                 "top_vendors": [
                     {
                         "shop_name": r["vendor__shop_name"] or "Removed shop",
-                        "revenue": str(r["revenue"] or 0),
+                        "revenue": money(r["revenue"]),
                         "units": r["units"] or 0,
                     }
                     for r in recent

@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.money import money
 from core.permissions import IsAdmin, IsVendor
 
 from .models import Cart, CartItem, Order, OrderItem
@@ -197,11 +198,11 @@ class VendorEarningsView(APIView):
 
         return Response(
             {
-                "earnings_total": str(totals["gross"] or 0),
-                "commission_paid": str(totals["fees"] or 0),
+                "earnings_total": money(totals["gross"]),
+                "commission_paid": money(totals["fees"]),
                 "units_sold": totals["units"] or 0,
-                "settled": str(settled),
-                "pending": str((totals["gross"] or 0) - settled),
+                "settled": money(settled),
+                "pending": money((totals["gross"] or 0) - settled),
                 "by_month": [
                     {"month": m, "amount": round(v, 2)} for m, v in sorted(by_month.items())
                 ],

@@ -25,7 +25,7 @@ CATEGORIES = [
     ("Beauty", "Sparkles", "1596462502278-27bfdc403348", "Skincare, makeup and grooming"),
     ("Sports", "Dumbbell", "1517836357463-d25dfeac3438", "Fitness gear and outdoor kit"),
     ("Books", "BookOpen", "1512820790803-83ca734da794", "Fiction, non-fiction and study"),
-    ("Toys & Baby", "Baby", "1558877385-8c1b8e6ac2f7", "Toys, games and baby care"),
+    ("Toys & Baby", "Baby", "1515488042361-ee00e0ddd4e4", "Toys, games and baby care"),
     ("Grocery", "ShoppingBasket", "1542838132-92c53300491e", "Everyday essentials and staples"),
 ]
 
