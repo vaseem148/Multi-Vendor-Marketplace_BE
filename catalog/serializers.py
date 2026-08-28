@@ -51,7 +51,7 @@ class ProductDetailSerializer(ProductListSerializer):
 
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + [
-            "description", "sku", "status", "is_active",
+            "description", "sku", "status", "is_active", "image_url",
             "view_count", "images", "vendor_detail", "is_wishlisted", "updated_at",
         ]
 
